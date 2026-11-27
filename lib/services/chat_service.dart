@@ -1,0 +1,339 @@
+// ChatService — all Supabase calls for Ziarmal Chat.
+// Mirrors the library Admin App's SupabaseService patterns:
+// _requireConfigured, .from(...).select/insert/update/delete,
+// .select('id') after insert. No secret is ever in this file.
+//
+// Phase 1 implements: profiles, my chats, messages (read + text
+// send), private-chat creation, Realtime subscription per open
+// chat, and read ticks. Media upload and groups are Phase 3/4 and
+// are marked below — their methods exist as stubs that throw
+// UnimplementedError with a Pashto message, so no screen can
+// silently pretend they work.
+
+import 'dart:io';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/models.dart';
+
+class NotConfiguredError implements Exception {
+  const NotConfiguredError();
+  @override
+  String toString() => 'Supabase is not configured.';
+}
+
+class ChatService {
+  static bool get isConfigured {
+    try {
+      Supabase.instance.client;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static SupabaseClient get _client {
+    if (!isConfigured) throw const NotConfiguredError();
+    return Supabase.instance.client;
+  }
+
+  static void _requireConfigured() {
+    if (!isConfigured) throw const NotConfiguredError();
+  }
+
+  // ---------------------------------------------------------- profiles
+
+  static Future<Profile?> fetchProfile(String userId) async {
+    _requireConfigured();
+    final row = await _client
+        .from('profiles')
+        .select()
+        .eq('id', userId)
+        .maybeSingle();
+    if (row == null) return null;
+    return Profile.fromMap(row as Map<String, dynamic>);
+  }
+
+  /// All profiles, for starting a new chat (Phase 2 search).
+  /// Ordered by name; the list is small at Helmand scale.
+  static Future<List<Profile>> fetchAllProfiles() async {
+    _requireConfigured();
+    final rows = await _client
+        .from('profiles')
+        .select()
+        .order('display_name');
+    return (rows as List)
+        .map((e) => Profile.fromMap(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Create or replace the signed-in user's profile row.
+  static Future<void> upsertProfile(Profile profile) async {
+    _requireConfigured();
+    await _client.from('profiles').upsert(profile.toMap());
+  }
+
+  // ---------------------------------------------------------- chats
+
+  /// Chats the signed-in user belongs to, newest activity first.
+  /// For private chats the other member's profile is attached so
+  /// the list can show their name and avatar.
+  static Future<List<ChatItem>> fetchMyChats() async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+
+    final memberRows = await _client
+        .from('chat_members')
+        .select('chat_id')
+        .eq('user_id', uid);
+    final chatIds = (memberRows as List)
+        .map((e) => (e as Map<String, dynamic>)['chat_id'] as String)
+        .toList();
+    if (chatIds.isEmpty) return <ChatItem>[];
+
+    final chatRows = await _client
+        .from('chats')
+        .select()
+        .inFilter('id', chatIds)
+        .order('created_at', ascending: false);
+    final chats = (chatRows as List)
+        .map((e) => ChatItem.fromMap(e as Map<String, dynamic>))
+        .toList();
+
+    // Last message per chat (one query per chat is too slow at
+    // scale, but fine for Phase 2; Phase 5 moves this to a view).
+    final out = <ChatItem>[];
+    for (final chat in chats) {
+      final lastRows = await _client
+          .from('messages')
+          .select()
+          .eq('chat_id', chat.id)
+          .order('created_at', ascending: false)
+          .limit(1);
+      ChatMessage? last;
+      if ((lastRows as List).isNotEmpty) {
+        last = ChatMessage.fromMap(lastRows.first as Map<String, dynamic>);
+      }
+      Profile? other;
+      if (!chat.isGroup) {
+        final others = await _client
+            .from('chat_members')
+            .select('user_id')
+            .eq('chat_id', chat.id)
+            .neq('user_id', uid)
+            .limit(1);
+        if ((others as List).isNotEmpty) {
+          final otherId =
+              (others.first as Map<String, dynamic>)['user_id'] as String;
+          other = await fetchProfile(otherId);
+        }
+      }
+      out.add(chat.copyWith(
+        lastMessage: last,
+        lastMessageAt: last?.createdAt,
+        otherProfile: other,
+      ));
+    }
+    // Newest activity first (a chat with no messages sorts by its
+    // own creation time).
+    out.sort((a, b) => (b.lastMessageAt ?? b.createdAt ?? '')
+        .compareTo(a.lastMessageAt ?? a.createdAt ?? ''));
+    return out;
+  }
+
+  /// Find the existing private chat with [otherUserId], or create
+  /// one (chat row + both memberships). Returns the chat id.
+  static Future<String> getOrCreatePrivateChat(String otherUserId) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+
+    // Look for a private chat whose members are exactly us two.
+    final myRows = await _client
+        .from('chat_members')
+        .select('chat_id')
+        .eq('user_id', uid);
+    final myChatIds = (myRows as List)
+        .map((e) => (e as Map<String, dynamic>)['chat_id'] as String)
+        .toList();
+    if (myChatIds.isNotEmpty) {
+      final shared = await _client
+          .from('chat_members')
+          .select('chat_id')
+          .eq('user_id', otherUserId)
+          .inFilter('chat_id', myChatIds);
+      for (final row in (shared as List)) {
+        final chatId = (row as Map<String, dynamic>)['chat_id'] as String;
+        final chat = await _client
+            .from('chats')
+            .select('type')
+            .eq('id', chatId)
+            .maybeSingle();
+        if (chat != null && (chat as Map)['type'] == 'private') {
+          return chatId;
+        }
+      }
+    }
+
+    final inserted = await _client
+        .from('chats')
+        .insert({'type': 'private', 'created_by': uid}).select('id');
+    final chatId = (inserted as List).first['id'] as String;
+    await _client.from('chat_members').insert([
+      {'chat_id': chatId, 'user_id': uid, 'role': 'admin'},
+      {'chat_id': chatId, 'user_id': otherUserId, 'role': 'member'},
+    ]);
+    return chatId;
+  }
+
+  /// Create a group chat (Phase 4). The creator becomes admin.
+  static Future<String> createGroupChat(
+    String title,
+    List<String> memberUserIds,
+  ) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+    final inserted = await _client.from('chats').insert(
+        {'type': 'group', 'title': title, 'created_by': uid}).select('id');
+    final chatId = (inserted as List).first['id'] as String;
+    final members = <Map<String, dynamic>>[
+      {'chat_id': chatId, 'user_id': uid, 'role': 'admin'},
+      for (final m in memberUserIds)
+        if (m != uid) {'chat_id': chatId, 'user_id': m, 'role': 'member'},
+    ];
+    await _client.from('chat_members').insert(members);
+    return chatId;
+  }
+
+  static Future<List<ChatMember>> fetchMembers(String chatId) async {
+    _requireConfigured();
+    final rows = await _client
+        .from('chat_members')
+        .select()
+        .eq('chat_id', chatId)
+        .order('joined_at');
+    final members = (rows as List)
+        .map((e) => ChatMember.fromMap(e as Map<String, dynamic>))
+        .toList();
+    final out = <ChatMember>[];
+    for (final m in members) {
+      final profile = await fetchProfile(m.userId);
+      out.add(ChatMember(
+        chatId: m.chatId,
+        userId: m.userId,
+        role: m.role,
+        lastReadMessageId: m.lastReadMessageId,
+        profile: profile,
+      ));
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------- messages
+
+  /// Latest messages of a chat, oldest first for the list view.
+  static Future<List<ChatMessage>> fetchMessages(
+    String chatId, {
+    int limit = 100,
+  }) async {
+    _requireConfigured();
+    final rows = await _client
+        .from('messages')
+        .select()
+        .eq('chat_id', chatId)
+        .order('created_at', ascending: false)
+        .limit(limit);
+    final list = (rows as List)
+        .map((e) => ChatMessage.fromMap(e as Map<String, dynamic>))
+        .toList();
+    return list.reversed.toList();
+  }
+
+  /// Send a text message. Returns the inserted row.
+  static Future<ChatMessage> sendText(String chatId, String body) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+    final inserted = await _client.from('messages').insert({
+      'chat_id': chatId,
+      'sender_id': uid,
+      'kind': 'text',
+      'body': body.trim(),
+    }).select();
+    return ChatMessage.fromMap(
+        (inserted as List).first as Map<String, dynamic>);
+  }
+
+  /// Mark a message as read by the signed-in user (read ticks).
+  static Future<void> markRead(String chatId, String messageId) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+    await _client.from('chat_members').update(
+        {'last_read_message_id': messageId}).eq('chat_id', chatId).eq(
+            'user_id', uid);
+  }
+
+  /// Soft-delete one of my own messages (admins may delete any —
+  /// the RLS policy enforces both).
+  static Future<void> deleteMessage(String messageId) async {
+    _requireConfigured();
+    await _client.from('messages').update(
+        {'deleted_at': DateTime.now().toUtc().toIso8601String()}).eq(
+            'id', messageId);
+  }
+
+  /// Subscribe to new messages in one chat. Returns the channel;
+  /// the caller must call `await channel.unsubscribe()` when the
+  /// screen closes. [onMessage] receives each INSERTed row.
+  static RealtimeChannel subscribeToChat(
+    String chatId,
+    void Function(ChatMessage message) onMessage,
+  ) {
+    _requireConfigured();
+    final channel = _client.channel('chat-$chatId');
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'chat_id',
+            value: chatId,
+          ),
+          callback: (payload) {
+            final row = payload.newRecord;
+            if (row.isEmpty) return;
+            onMessage(ChatMessage.fromMap(row));
+          },
+        )
+        .subscribe();
+    return channel;
+  }
+
+  // ---------------------------------------------------------- media
+  // Phase 3. The size caps protect the 1 GB free storage (PLAN §3):
+  // video ≤ 10 MB (~30-60 s, 720p max), PDF ≤ 10 MB, photo ≤ 5 MB
+  // (compressed on the phone first), voice has no cap (tiny files).
+  // Uploads go to the 'chat-media' bucket under
+  // <my-user-id>/<message-uuid>.<ext> so the storage RLS policy can
+  // check ownership from the path alone.
+
+  static const int maxVideoBytes = 10 * 1024 * 1024;
+  static const int maxPdfBytes = 10 * 1024 * 1024;
+  static const int maxPhotoBytes = 5 * 1024 * 1024;
+
+  /// Upload [file] and insert the media message row.
+  /// Phase 3 implements this; Phase 1 throws so no screen can
+  /// silently pretend media sending works.
+  static Future<ChatMessage> sendMedia({
+    required String chatId,
+    required File file,
+    required String kind, // voice | video | pdf | image
+    required String fileName,
+    String? caption,
+    int? durationSec,
+  }) async {
+    _requireConfigured();
+    // Phase 3: check size caps, upload to 'chat-media', insert row.
+    throw UnimplementedError('Media messages arrive in Phase 3.');
+  }
+}

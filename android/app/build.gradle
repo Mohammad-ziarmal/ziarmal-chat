@@ -1,0 +1,88 @@
+plugins {
+    id "com.android.application"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader("UTF-8") { reader -> localProperties.load(reader) }
+}
+
+def flutterVersionCode = localProperties.getProperty("flutter.versionCode")
+if (flutterVersionCode == null) { flutterVersionCode = "1" }
+
+def flutterVersionName = localProperties.getProperty("flutter.versionName")
+if (flutterVersionName == null) { flutterVersionName = "1.0" }
+
+android {
+    namespace = "com.ziarmal.chat"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Release lint crashes on a lint-tool bug (JavaDoc parsing) with the
+    // current toolchain, so skip the release lint check. It does not
+    // affect the built APK.
+    lint {
+        checkReleaseBuilds = false
+    }
+
+    sourceSets {
+        main.java.srcDirs += "src/main/kotlin"
+    }
+
+    defaultConfig {
+        // Ziarmal Chat. This id must stay stable: changing it later
+        // makes the Play Store / phones treat it as a different app.
+        applicationId = "com.ziarmal.chat"
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutterVersionCode.toInteger()
+        versionName = flutterVersionName
+        // NOTE: do NOT add ndk abiFilters here (see the library app's
+        // build 28 lesson). The size cut comes from --target-platform
+        // in the workflow.
+    }
+
+    // Release signing: Phase 7 wires ONE permanent release keystore
+    // for this app (separate from the library's keystore) via
+    // key.properties from GitHub Secrets. Until then, release builds
+    // fall back to the debug key — fine for testing, never for
+    // students. Do NOT ship a debug-signed APK to students.
+    def keystoreProperties = new Properties()
+    def keystorePropertiesFile = rootProject.file("key.properties")
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.withReader("UTF-8") { reader -> keystoreProperties.load(reader) }
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreProperties.getProperty("storeFile") != null) {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeType = "PKCS12"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (keystoreProperties.getProperty("storeFile") != null) {
+                signingConfig = signingConfigs.release
+            } else {
+                signingConfig = signingConfigs.debug
+            }
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}

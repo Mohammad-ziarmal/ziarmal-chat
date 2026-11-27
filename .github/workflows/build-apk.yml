@@ -1,0 +1,83 @@
+# Build APK — Ziarmal Chat (free, GitHub Actions)
+#
+# Builds the release APK for the chat app.
+# Runs on every push to main, or manually from the Actions tab.
+# The APK appears under "Artifacts" when the run finishes.
+#
+# Secrets: SUPABASE_URL and SUPABASE_ANON_KEY (same project as the
+# library app). If they are not set, the app still builds — it opens
+# on the login screen and explains the backend is not connected.
+# Add them in:
+#   Repository Settings > Secrets and variables > Actions > New secret
+# Never put real keys in the code.
+#
+# Release signing: Phase 7 creates ONE permanent release keystore for
+# this app (separate from the library's) and adds KEYSTORE_BASE64,
+# KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD to Secrets. Until then
+# the build signs with the debug key (see android/app/build.gradle)
+# — fine for testing, NEVER ship a debug-signed APK to students.
+
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Ziarmal Chat APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Set up Gradle 9.5.0
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Create local.properties
+        # settings.gradle reads flutter.sdk from android/local.properties,
+        # but that file is local-only (gitignored) and never exists on the
+        # runner. Write it from the Flutter install before Gradle runs.
+        run: |
+          FLUTTER_SDK="$(dirname "$(dirname "$(command -v flutter)")")"
+          echo "flutter.sdk=$FLUTTER_SDK" > local.properties
+        working-directory: android
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 9.5.0
+        working-directory: android
+
+      - name: Get packages
+        run: flutter pub get
+
+      # Smaller APK: build only the two architectures real phones use
+      # (arm + arm64). Do NOT re-add abiFilters — it forces a Gradle
+      # NDK download that failed in the library app (build 28).
+      - name: Build release APK
+        run: >
+          flutter build apk --release
+          --target-platform android-arm,android-arm64
+          --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+          --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ziarmal-chat-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

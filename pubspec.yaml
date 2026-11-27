@@ -1,0 +1,48 @@
+name: ziarmal_chat
+description: "Ziarmal Chat — WhatsApp-like chat app for Helmand University students"
+publish_to: "none"
+# Phase 1 scaffold (0.1.0). The app is not released yet: no repo, no
+# keystore, no migration run. See hidden_files/PLAN.md in the goal.
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  provider: ^6.1.2
+  shared_preferences: ^2.2.3
+  url_launcher: ^6.3.0
+  # Supabase Auth + Database + Storage + Realtime.
+  # Keys are NEVER in this code: pass them with
+  # --dart-define SUPABASE_URL / SUPABASE_ANON_KEY
+  # (in GitHub Actions they come from repository Secrets).
+  supabase_flutter: ^2.5.0
+  # Registration photo + media messages.
+  file_picker: ^12.0.0
+  image_picker: ^1.1.0
+  cached_network_image: ^3.3.0
+  # Video messages: play received videos in the chat.
+  video_player: ^2.8.0
+  # Voice messages: record on the phone, play back in the chat.
+  # (Phase 3 wires these up; Phase 1 only sends text.)
+  record: ^5.1.0
+  audioplayers: ^6.0.0
+  # Mic / camera / media permissions (Android 13+ READ_MEDIA_*).
+  permission_handler: ^11.3.0
+  path_provider: ^2.1.2
+  mime: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/

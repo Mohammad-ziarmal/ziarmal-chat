@@ -1,0 +1,10 @@
+# This file configures the analyzer, which statically analyzes Dart code to
+# check for errors, warnings, and lints.
+#
+# The issues listed below are the same as the library app's.
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # The library app keeps these off; chat keeps them off too.
+    prefer_const_constructors: false
