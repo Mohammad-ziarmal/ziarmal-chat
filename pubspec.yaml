@@ -28,10 +28,11 @@ dependencies:
   cached_network_image: ^3.3.0
   # Video messages: play received videos in the chat.
   video_player: ^2.8.0
-  # Voice messages: record on the phone, play back in the chat.
-  # (Phase 3 wires these up; Phase 1 only sends text.)
-  record: ^5.1.0
-  audioplayers: ^6.0.0
+  # Voice messages (record + audioplayers) are NOT declared in Phase 1:
+  # nothing imports them yet, and record ^5.1.0 resolves a
+  # record_platform_interface (1.6.0) that record_linux 0.7.2 does not
+  # implement, which breaks the release build. Phase 3 re-adds them
+  # with pinned, mutually compatible versions when voice is wired up.
   # Mic / camera / media permissions (Android 13+ READ_MEDIA_*).
   permission_handler: ^11.3.0
   path_provider: ^2.1.2

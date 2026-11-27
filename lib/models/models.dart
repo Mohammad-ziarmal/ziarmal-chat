@@ -43,7 +43,7 @@ class Profile {
 
   /// First letter for the avatar circle (Pashto-safe: first rune).
   String get initial =>
-      displayName.isEmpty ? '؟' : displayName.characters.first;
+      displayName.isEmpty ? '؟' : String.fromCharCode(displayName.runes.first);
 }
 
 /// A conversation (public.chats).
