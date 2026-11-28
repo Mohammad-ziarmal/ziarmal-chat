@@ -4,6 +4,13 @@
 # Runs on every push to main, or manually from the Actions tab.
 # The APK appears under "Artifacts" when the run finishes.
 #
+# The APK is ALSO published to a rolling public release tagged
+# "latest", so friends always download the newest version from one
+# permanent link (no login needed):
+#   https://github.com/Mohammad-ziarmal/ziarmal-chat/releases/tag/latest
+# The release job uses the runner's own GITHUB_TOKEN, so no
+# password or extra secret is needed for the upload.
+#
 # Secrets: SUPABASE_URL and SUPABASE_ANON_KEY (same project as the
 # library app). If they are not set, the app still builds — it opens
 # on the login screen and explains the backend is not connected.
@@ -81,3 +88,30 @@ jobs:
           name: ziarmal-chat-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+  release:
+    name: Publish latest release
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        # gh determines the repository from the git remote, so the
+        # release commands need a checkout even though no code is built.
+        uses: actions/checkout@v4
+
+      - name: Download chat APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ziarmal-chat-apk
+          path: apk
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv apk/app-release.apk apk/ziarmal-chat.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "زیارمل چیټ — وروستۍ نسخه" --notes "زیارمل چیټ وروستۍ نسخه — APK مستقیم ډاونلوډ کړئ او انسټال یې کړئ. (Latest Ziarmal Chat — download the APK and install it.)"
+          gh release delete-asset latest ziarmal-chat.apk -y || true
+          gh release upload latest apk/ziarmal-chat.apk
