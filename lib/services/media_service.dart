@@ -47,12 +47,15 @@ class MediaService {
   }
 
   /// A PDF file (any picker: Files, Drive, Downloads…).
+  /// file_picker 12.x (federated rewrite): static methods directly
+  /// on FilePicker — FilePicker.platform no longer exists, and
+  /// pickFiles returns List<PlatformFile> (empty when cancelled).
   static Future<File?> pickPdf() async {
-    final result = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
-    final path = result?.files.single.path;
+    final path = files.isEmpty ? null : files.first.path;
     return path == null ? null : File(path);
   }
 

@@ -825,7 +825,7 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
                 ),
           Expanded(
             child: Slider(
-              value: total > 0 ? pos : 0,
+              value: total > 0 ? pos : 0.0,
               max: total > 0 ? total : 1,
               onChanged: (v) => _player.seek(
                 Duration(milliseconds: v.toInt()),

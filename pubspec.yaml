@@ -34,10 +34,13 @@ dependencies:
   # Voice messages (Phase 3): record + audioplayers, PINNED to the
   # mutually compatible set. record ^5.1.0 resolves a
   # record_platform_interface (1.6.0) that record_linux 0.7.2 does
-  # not implement, which breaks the release build — so record stays
-  # pinned at 5.0.0 (platform interface 1.5.x, record_linux 0.7.x).
-  # Do NOT bump record without re-checking that pair.
+  # not implement, which breaks the release build — and record
+  # 5.0.0's ^1.5.0 range ALSO resolves to 1.6.0 (caret allows it),
+  # so the interface itself is pinned at 1.5.0, the version
+  # record_linux 0.7.2 implements. Do NOT bump any of these three
+  # without re-checking the trio together.
   record: 5.0.0
+  record_platform_interface: 1.5.0
   audioplayers: 5.2.1
   # Save received photos/videos to the phone gallery (MediaStore).
   gal: 2.3.0
