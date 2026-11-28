@@ -2,6 +2,13 @@
 // Same hand-rolled pattern as the library app: no generated l10n
 // files, so the project stays small and buildable without extra
 // tooling. Pashto is the default language; English is second.
+// The language picker comes BEFORE account creation (Phase 3):
+// the first screen after splash offers پښتو / English.
+//
+// Money rule: the ONLY money mention anywhere is the single
+// English word "FREE" as a small badge — no Pashto money wording.
+// Internet honesty: sending a message to another person needs
+// internet, like WhatsApp; no string here claims otherwise.
 
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -27,8 +34,14 @@ class Strings {
 
   static const Map<String, String> ps = {
     'appTitle': 'زیارمل چیټ',
-    'appSubtitle': 'د محصلینو لپاره — پیغامونه، غږ، ویډیو او PDF',
+    'appSubtitle': 'د ټولو لپاره — پیغامونه، غږ، ویډیو او PDF',
     'appCreator': 'اپلیکیشن جوړونکی: محمد زیارمل',
+    'tagline': 'د ټولو لپاره! پیغام، غږ، ویډیو او ګروپونه په یوه ځای کې',
+    'freeBadge': 'FREE',
+    'chooseLanguage': 'ژبه وټاکئ',
+    'languageSubtitle': 'لومړی ژبه وټاکئ، بیا اکاونټ جوړ کړئ.',
+    'pashto': 'پښتو',
+    'english': 'English',
     'chats': 'چیټونه',
     'newChat': 'نوی چیټ',
     'newGroup': 'نوی ګروپ',
@@ -65,7 +78,7 @@ class Strings {
     'creatorName': 'محمد زیارمل',
     'creatorRole': 'د زیارمل چیټ جوړونکی — هلمند پوهنتون',
     'creatorFaculty': 'ښوونه او روزنه، بیولوژي څانګه',
-    'version': 'نسخه 0.1.0+1',
+    'version': 'نسخه 0.1.0+2',
     'settings': 'تنظیمات',
     'language': 'ژبه',
     'theme': 'بڼه',
@@ -77,7 +90,6 @@ class Strings {
     'videoMessage': 'ویډیو',
     'pdfMessage': 'PDF سند',
     'photoMessage': 'انځور',
-    'mediaComingSoon': 'غږ، ویډیو او PDF په درېیم پړاو کې راځي.',
     'groupComingSoon': 'ګروپونه په څلورم پړاو کې راځي.',
     'sendFailed': 'پیغام ونه لېږل شو — انټرنېټ وګوره.',
     'deletedMessage': 'دا پیغام ړنګ شو.',
@@ -85,14 +97,44 @@ class Strings {
     'yesterday': 'پرون',
     'about': 'په اړه',
     'aboutText':
-        'زیارمل چیټ د هلمند پوهنتون د محصلینو لپاره جوړ شوی دی، تر څو یو بل سره په اسانۍ خبرې وکړي — متن، غږ، ویډیو او PDF. جوړونکی: محمد زیارمل.',
+        'زیارمل چیټ د ټولو لپاره جوړ شوی دی، تر څو یو بل سره په اسانۍ خبرې وکړي — متن، غږ، ویډیو او PDF. جوړونکی: محمد زیارمل.',
     'call': 'زنګ',
+    // Phase 3 — media messages.
+    'attachPhoto': 'انځور',
+    'attachVideo': 'ویډیو',
+    'attachPdf': 'PDF سند',
+    'takePhoto': 'عکس واخله',
+    'pickFromGallery': 'له ګالري څخه وټاکه',
+    'recordVoice': 'غږ ثبت کړه',
+    'stopAndSend': 'ودروه او ولېږه',
+    'cancelRecording': 'لغوه کړه',
+    'recording': 'ثبت کېږي…',
+    'saveToGallery': 'ګالري ته خوندي کړه',
+    'savedToGallery': 'ګالري ته خوندي شو.',
+    'saveFailed': 'خوندي نه شو — بیا هڅه وکړه.',
+    'tooLargeVideo':
+        'ویډیو ډېره لویه ده — تر ۱۰ میګابایټه پورې واستوه (لنډه ویډیو وټاکه).',
+    'tooLargePdf': 'PDF ډېر لوی دی — تر ۱۰ میګابایټه پورې واستوه.',
+    'tooLargePhoto': 'انځور ډېر لوی دی — تر ۵ میګابایټه پورې واستوه.',
+    'downloadFailed': 'ډاونلوډ ونه شو — انټرنېټ وګوره.',
+    'sendingMedia': 'لېږل کېږي…',
+    'tapToPlay': 'د پلی کولو لپاره ټک کړه',
+    'openFile': 'پرانیزه',
+    'voiceTooLong': 'غږیز پیغام ډېر اوږد شو (تر ۵ دقیقو پورې).',
+    'micDenied': 'مایکروفون ته اجازه ورکړه، بیا غږ ثبت کړه.',
+    'compressingVideo': 'ویډیو چمتو کېږي…',
   };
 
   static const Map<String, String> en = {
     'appTitle': 'Ziarmal Chat',
-    'appSubtitle': 'For students — messages, voice, video and PDF',
+    'appSubtitle': 'For everyone — messages, voice, video and PDF',
     'appCreator': 'App Creator: Mohammad Ziarmal',
+    'tagline': 'For everyone! Messages, voice, video and groups in one place',
+    'freeBadge': 'FREE',
+    'chooseLanguage': 'Choose your language',
+    'languageSubtitle': 'First choose a language, then create your account.',
+    'pashto': 'پښتو',
+    'english': 'English',
     'chats': 'Chats',
     'newChat': 'New chat',
     'newGroup': 'New group',
@@ -129,7 +171,7 @@ class Strings {
     'creatorName': 'Mohammad Ziarmal',
     'creatorRole': 'Creator of Ziarmal Chat — Helmand University',
     'creatorFaculty': 'Education, Biology Department',
-    'version': 'Version 0.1.0+1',
+    'version': 'Version 0.1.0+2',
     'settings': 'Settings',
     'language': 'Language',
     'theme': 'Theme',
@@ -141,7 +183,6 @@ class Strings {
     'videoMessage': 'Video',
     'pdfMessage': 'PDF document',
     'photoMessage': 'Photo',
-    'mediaComingSoon': 'Voice, video and PDF arrive in Phase 3.',
     'groupComingSoon': 'Groups arrive in Phase 4.',
     'sendFailed': 'Message was not sent — check internet.',
     'deletedMessage': 'This message was deleted.',
@@ -149,7 +190,31 @@ class Strings {
     'yesterday': 'Yesterday',
     'about': 'About',
     'aboutText':
-        'Ziarmal Chat is built for Helmand University students so they can talk to each other easily — text, voice, video and PDF. Creator: Mohammad Ziarmal.',
+        'Ziarmal Chat is built for everyone, so people can talk to each other easily — text, voice, video and PDF. Creator: Mohammad Ziarmal.',
     'call': 'Call',
+    // Phase 3 — media messages.
+    'attachPhoto': 'Photo',
+    'attachVideo': 'Video',
+    'attachPdf': 'PDF document',
+    'takePhoto': 'Take a photo',
+    'pickFromGallery': 'Choose from gallery',
+    'recordVoice': 'Record voice',
+    'stopAndSend': 'Stop and send',
+    'cancelRecording': 'Cancel',
+    'recording': 'Recording…',
+    'saveToGallery': 'Save to gallery',
+    'savedToGallery': 'Saved to gallery.',
+    'saveFailed': 'Could not save — try again.',
+    'tooLargeVideo':
+        'Video is too large — send up to 10 MB (choose a shorter video).',
+    'tooLargePdf': 'PDF is too large — send up to 10 MB.',
+    'tooLargePhoto': 'Photo is too large — send up to 5 MB.',
+    'downloadFailed': 'Download failed — check internet.',
+    'sendingMedia': 'Sending…',
+    'tapToPlay': 'Tap to play',
+    'openFile': 'Open',
+    'voiceTooLong': 'Voice message is too long (up to 5 minutes).',
+    'micDenied': 'Allow the microphone, then record voice.',
+    'compressingVideo': 'Preparing video…',
   };
 }

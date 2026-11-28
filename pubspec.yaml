@@ -1,9 +1,12 @@
 name: ziarmal_chat
-description: "Ziarmal Chat — WhatsApp-like chat app for Helmand University students"
+description: "Ziarmal Chat — WhatsApp-like chat app for everyone, starting with Helmand University students"
 publish_to: "none"
-# Phase 1 scaffold (0.1.0). The app is not released yet: no repo, no
-# keystore, no migration run. See hidden_files/PLAN.md in the goal.
-version: 0.1.0+1
+# Phase 3 (0.1.0+2): media messages (voice, photo, video, PDF),
+# gallery save, language picker before account creation, creator
+# photo on splash + account screens. Groups (Phase 4), likes
+# (Phase 5) and calls (Phase 6) are still to come. See
+# hidden_files/PLAN.md in the goal workspace.
+version: 0.1.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -28,11 +31,16 @@ dependencies:
   cached_network_image: ^3.3.0
   # Video messages: play received videos in the chat.
   video_player: ^2.8.0
-  # Voice messages (record + audioplayers) are NOT declared in Phase 1:
-  # nothing imports them yet, and record ^5.1.0 resolves a
-  # record_platform_interface (1.6.0) that record_linux 0.7.2 does not
-  # implement, which breaks the release build. Phase 3 re-adds them
-  # with pinned, mutually compatible versions when voice is wired up.
+  # Voice messages (Phase 3): record + audioplayers, PINNED to the
+  # mutually compatible set. record ^5.1.0 resolves a
+  # record_platform_interface (1.6.0) that record_linux 0.7.2 does
+  # not implement, which breaks the release build — so record stays
+  # pinned at 5.0.0 (platform interface 1.5.x, record_linux 0.7.x).
+  # Do NOT bump record without re-checking that pair.
+  record: 5.0.0
+  audioplayers: 5.2.1
+  # Save received photos/videos to the phone gallery (MediaStore).
+  gal: 2.3.0
   # Mic / camera / media permissions (Android 13+ READ_MEDIA_*).
   permission_handler: ^11.3.0
   path_provider: ^2.1.2

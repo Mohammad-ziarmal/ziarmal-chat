@@ -5,13 +5,12 @@
 //
 // Phase 1 implements: profiles, my chats, messages (read + text
 // send), private-chat creation, Realtime subscription per open
-// chat, and read ticks. Media upload and groups are Phase 3/4 and
-// are marked below — their methods exist as stubs that throw
-// UnimplementedError with a Pashto message, so no screen can
-// silently pretend they work.
+// chat, and read ticks. Phase 3 adds media upload (sendMedia
+// below). Groups are Phase 4.
 
 import 'dart:io';
 
+import 'package:mime/mime.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/models.dart';
@@ -322,8 +321,12 @@ class ChatService {
   static const int maxPhotoBytes = 5 * 1024 * 1024;
 
   /// Upload [file] and insert the media message row.
-  /// Phase 3 implements this; Phase 1 throws so no screen can
-  /// silently pretend media sending works.
+  /// The size caps protect the 1 GB free storage (PLAN §3):
+  /// a file above its cap throws [MediaTooLargeError] and the UI
+  /// shows a Pashto message — nothing is uploaded, nothing is
+  /// silently failed. Uploads go to 'chat-media' under
+  /// <my-user-id>/<unique-name>.<ext> so the storage RLS policy
+  /// can check ownership from the path alone.
   static Future<ChatMessage> sendMedia({
     required String chatId,
     required File file,
@@ -333,7 +336,49 @@ class ChatService {
     int? durationSec,
   }) async {
     _requireConfigured();
-    // Phase 3: check size caps, upload to 'chat-media', insert row.
-    throw UnimplementedError('Media messages arrive in Phase 3.');
+    final cap = switch (kind) {
+      'video' => maxVideoBytes,
+      'pdf' => maxPdfBytes,
+      'image' => maxPhotoBytes,
+      _ => maxVideoBytes, // voice: tiny files, same generous cap
+    };
+    final size = await file.length();
+    if (size > cap) throw MediaTooLargeError(kind);
+
+    final uid = _client.auth.currentUser!.id;
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : 'bin';
+    final unique =
+        '${DateTime.now().millisecondsSinceEpoch}_${uid.substring(0, 8)}.$ext';
+    final path = '$uid/$unique';
+    final bytes = await file.readAsBytes();
+    await _client.storage.from('chat-media').uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            contentType: lookupMimeType(fileName) ?? 'application/octet-stream',
+            upsert: false,
+          ),
+        );
+    final url = _client.storage.from('chat-media').getPublicUrl(path);
+    final inserted = await _client.from('messages').insert({
+      'chat_id': chatId,
+      'sender_id': uid,
+      'kind': kind,
+      'body': caption?.trim().isEmpty == true ? fileName : (caption ?? fileName),
+      'media_url': url,
+      'media_size_bytes': size,
+      'duration_sec': durationSec,
+    }).select();
+    return ChatMessage.fromMap(
+        (inserted as List).first as Map<String, dynamic>);
   }
+}
+
+/// Thrown by [ChatService.sendMedia] when the file is above its
+/// per-kind size cap. The UI turns [kind] into a Pashto message.
+class MediaTooLargeError implements Exception {
+  const MediaTooLargeError(this.kind);
+  final String kind; // video | pdf | image
 }

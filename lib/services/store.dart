@@ -13,6 +13,7 @@ import 'chat_service.dart';
 class AppState extends ChangeNotifier {
   AppState(this._prefs) {
     _isPashto = _prefs.getBool('isPashto') ?? true;
+    _languageChosen = _prefs.getBool('languageChosen') ?? false;
     final theme = _prefs.getString('themeMode') ?? 'system';
     _themeMode = switch (theme) {
       'light' => ThemeMode.light,
@@ -32,6 +33,12 @@ class AppState extends ChangeNotifier {
   bool _isPashto = true;
   bool get isPashto => _isPashto;
 
+  /// True once the user has picked a language on the first screen
+  /// (Phase 3: the picker comes BEFORE account creation). Until
+  /// then the app opens on the language screen, not the login.
+  bool _languageChosen = false;
+  bool get languageChosen => _languageChosen;
+
   ThemeMode _themeMode = ThemeMode.system;
   ThemeMode get themeMode => _themeMode;
 
@@ -49,6 +56,17 @@ class AppState extends ChangeNotifier {
   Future<void> setPashto(bool value) async {
     _isPashto = value;
     await _prefs.setBool('isPashto', value);
+    notifyListeners();
+  }
+
+  /// First-run language choice: sets the language AND remembers
+  /// that the picker has been shown, so the app goes straight to
+  /// the account screen next time.
+  Future<void> chooseLanguage(bool isPashto) async {
+    _isPashto = isPashto;
+    _languageChosen = true;
+    await _prefs.setBool('isPashto', isPashto);
+    await _prefs.setBool('languageChosen', true);
     notifyListeners();
   }
 

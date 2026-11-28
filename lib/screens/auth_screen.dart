@@ -164,6 +164,23 @@ class _AuthScreenState extends State<AuthScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Creator photo in an amber ring (same photo as the
+            // design video and the language screen).
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF9A825),
+                  shape: BoxShape.circle,
+                ),
+                child: const CircleAvatar(
+                  radius: 44,
+                  backgroundImage:
+                      AssetImage('assets/images/creator-photo.jpg'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             Text(
               tr(context, 'appSubtitle'),
               textAlign: TextAlign.center,

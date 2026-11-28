@@ -19,6 +19,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/chats_screen.dart';
+import 'screens/language_screen.dart';
 import 'services/store.dart';
 import 'theme.dart';
 
@@ -67,7 +68,15 @@ class ZiarmalChatApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: state.themeMode,
-      home: state.isLoggedIn ? const ChatsScreen() : const AuthScreen(),
+      // Phase 3: the language picker comes BEFORE account
+      // creation. Until the user has picked a language once, the
+      // app opens on the picker; afterwards it goes straight to
+      // the account screen (or the chat list when logged in).
+      home: !state.languageChosen
+          ? const LanguageScreen()
+          : state.isLoggedIn
+              ? const ChatsScreen()
+              : const AuthScreen(),
     );
   }
 }
