@@ -75,7 +75,8 @@ class MediaService {
           quality: quality,
           deleteOrigin: false,
         );
-        final out = info.file;
+        // compressVideo returns a nullable MediaInfo in 3.1.4.
+        final out = info?.file;
         if (out != null && await out.exists()) {
           if (await out.length() <= maxVideoBytes) return out;
         }
