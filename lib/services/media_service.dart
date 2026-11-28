@@ -3,11 +3,10 @@
 // offline play, and saving received photos/videos to the phone
 // gallery (MediaStore, via gal).
 //
-// Video note: no on-device re-encoding is done in this build —
-// the 60-second pick cap plus the 10 MB refusal in
-// ChatService.sendMedia enforce the storage limit (PLAN §3).
-// A picked video above 10 MB is refused with a Pashto message
-// telling the user to pick a shorter video.
+// Video (Build 4): a picked video over the 10 MB cap is COMPRESSED
+// on the phone first (see compressVideoForUpload) instead of being
+// refused — only a video that is still over 10 MB after compression
+// is refused with a Pashto message (PLAN §3).
 
 import 'dart:io';
 import 'dart:math';
@@ -17,6 +16,7 @@ import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:video_compress/video_compress.dart';
 
 class MediaService {
   static final _picker = ImagePicker();
@@ -36,14 +36,55 @@ class MediaService {
   }
 
   /// Video from camera or gallery, at most 60 seconds long.
-  /// The file is NOT re-encoded here; the 10 MB cap is enforced
-  /// by ChatService.sendMedia (refused with a Pashto message).
+  /// The file is returned as picked; compression (if it is over
+  /// the 10 MB cap) happens in [compressVideoForUpload] before
+  /// the upload in ChatService.sendMedia.
   static Future<File?> pickVideo({required bool camera}) async {
     final picked = await _picker.pickVideo(
       source: camera ? ImageSource.camera : ImageSource.gallery,
       maxDuration: const Duration(seconds: 60),
     );
     return picked == null ? null : File(picked.path);
+  }
+
+  /// The 10 MB video cap (same value as ChatService.maxVideoBytes).
+  static const int maxVideoBytes = 10 * 1024 * 1024;
+
+  /// Make [file] fit the 10 MB video cap, on the phone.
+  /// Returns the file to upload:
+  /// - the original file when it already fits (no re-encode),
+  /// - a compressed copy when compression brings it under the cap
+  ///   (first pass MediumQuality 960x540, second pass LowQuality
+  ///   640x480 when the first pass is still too big),
+  /// - null when even the strongest compression stays above the
+  ///   cap — the caller then shows the 'tooLargeVideo' message.
+  /// A returned compressed file is a temp file in the
+  /// video_compress cache: the caller deletes it after the upload
+  /// attempt. The original picked file is never deleted here
+  /// (deleteOrigin stays false).
+  static Future<File?> compressVideoForUpload(File file) async {
+    final size = await file.length();
+    if (size <= maxVideoBytes) return file;
+    for (final quality in [
+      VideoQuality.MediumQuality,
+      VideoQuality.LowQuality,
+    ]) {
+      try {
+        final info = await VideoCompress.compressVideo(
+          file.path,
+          quality: quality,
+          deleteOrigin: false,
+        );
+        final out = info.file;
+        if (out != null && await out.exists()) {
+          if (await out.length() <= maxVideoBytes) return out;
+        }
+      } catch (_) {
+        // Compression failed at this quality — try the next one,
+        // then fall through to the refusal (null).
+      }
+    }
+    return null;
   }
 
   /// A PDF file (any picker: Files, Drive, Downloads…).
@@ -146,7 +187,7 @@ class MediaService {
       '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(1 << 30)}';
 }
 
-/// Voice recording (record package, pinned 5.0.0 — see pubspec).
+/// Voice recording (record package, pinned 7.2.0 — see pubspec).
 /// One recorder per chat screen; dispose it when the screen closes.
 class VoiceRecorder {
   final AudioRecorder _recorder = AudioRecorder();

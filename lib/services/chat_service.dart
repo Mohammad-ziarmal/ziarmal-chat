@@ -312,9 +312,11 @@ class ChatService {
   // Phase 3. The size caps protect the 1 GB free storage (PLAN §3):
   // video ≤ 10 MB (~30-60 s, 720p max), PDF ≤ 10 MB, photo ≤ 5 MB
   // (compressed on the phone first), voice has no cap (tiny files).
-  // Uploads go to the 'chat-media' bucket under
-  // <my-user-id>/<message-uuid>.<ext> so the storage RLS policy can
-  // check ownership from the path alone.
+  // A video over the cap is compressed on the phone first (Build 4,
+  // MediaService.compressVideoForUpload) and only refused when it
+  // is still over 10 MB after compression. Uploads go to the
+  // 'chat-media' bucket under <my-user-id>/<message-uuid>.<ext> so
+  // the storage RLS policy can check ownership from the path alone.
 
   static const int maxVideoBytes = 10 * 1024 * 1024;
   static const int maxPdfBytes = 10 * 1024 * 1024;

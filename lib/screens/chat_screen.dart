@@ -193,9 +193,45 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _pickVideo() async {
-    final file = await MediaService.pickVideo(camera: false);
-    if (file == null) return;
-    await _sendMediaFile(file, 'video', fileName: _baseName(file.path));
+    final picked = await MediaService.pickVideo(camera: false);
+    if (picked == null) return;
+    // A video over the 10 MB cap is compressed on the phone first
+    // (Build 4) instead of being refused. Compression can take
+    // a while, so the progress bar shows and a "preparing video"
+    // message appears; a video still over 10 MB after compression
+    // is refused with the 'tooLargeVideo' message.
+    setState(() => _sendingMedia = true);
+    _showSnack('compressingVideo');
+    File? toSend;
+    try {
+      toSend = await MediaService.compressVideoForUpload(picked);
+    } catch (_) {
+      toSend = null;
+    }
+    if (toSend == null) {
+      if (mounted) {
+        setState(() => _sendingMedia = false);
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
+      _showSnack('tooLargeVideo');
+      return;
+    }
+    // A compressed file is a temp file in the video_compress
+    // cache — delete it after the upload attempt. The original
+    // picked file is the user's file and is never deleted.
+    final isCompressed = toSend.path != picked.path;
+    if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    try {
+      await _sendMediaFile(toSend, 'video', fileName: _baseName(toSend.path));
+    } finally {
+      if (isCompressed) {
+        try {
+          if (await toSend.exists()) await toSend.delete();
+        } catch (_) {
+          // Temp file already gone.
+        }
+      }
+    }
   }
 
   Future<void> _pickPdf() async {
