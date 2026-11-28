@@ -41,7 +41,14 @@ dependencies:
   # record stack moves to 7.x, whose record_linux 2.x implements
   # interface 2.x. Do NOT downgrade record below 7.x.
   record: 7.2.0
-  audioplayers: 5.2.1
+  # audioplayers 5.2.1 is UNBUILDABLE on current Flutter: its
+  # audioplayers_android 4.0.3 is compiled against android-33,
+  # but Gradle now resolves AndroidX deps (window 1.2.0, fragment
+  # 1.7.1, activity 1.8.1) that require compileSdk 34+ — the
+  # :audioplayers_android:checkReleaseAarMetadata task fails with
+  # 15 issues (third CI failure). 6.8.1's android plugin is
+  # compiled against a newer SDK. Do NOT downgrade below 6.x.
+  audioplayers: 6.8.1
   # Save received photos/videos to the phone gallery (MediaStore).
   gal: 2.3.0
   # Mic / camera / media permissions (Android 13+ READ_MEDIA_*).
