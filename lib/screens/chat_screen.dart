@@ -795,7 +795,10 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
     final total = _duration.inMilliseconds > 0
         ? _duration.inMilliseconds.toDouble()
         : ((widget.message.durationSec ?? 0) * 1000).toDouble();
-    final pos = _position.inMilliseconds.toDouble().clamp(0, total);
+    // num.clamp returns num — force double, or the Slider's
+    // double parameters reject the value (CI build 3 failure).
+    final double pos =
+        _position.inMilliseconds.toDouble().clamp(0, total).toDouble();
     final label = _duration.inMilliseconds > 0
         ? MediaService.formatDuration(_duration.inSeconds)
         : MediaService.formatDuration(widget.message.durationSec ?? 0);
@@ -826,7 +829,7 @@ class _VoiceBubbleState extends State<_VoiceBubble> {
           Expanded(
             child: Slider(
               value: total > 0 ? pos : 0.0,
-              max: total > 0 ? total : 1,
+              max: total > 0 ? total : 1.0,
               onChanged: (v) => _player.seek(
                 Duration(milliseconds: v.toInt()),
               ),
