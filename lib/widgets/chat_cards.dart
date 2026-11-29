@@ -95,7 +95,7 @@ class ChatListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasUnread = unreadCount > 0;
-    final muted = Theme.of(context).textTheme.bodySmall?.color;
+    final mutedColor = Theme.of(context).textTheme.bodySmall?.color;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       elevation: 2,
@@ -155,7 +155,7 @@ class ChatListCard extends StatelessWidget {
                           time,
                           style: TextStyle(
                             fontSize: 12,
-                            color: hasUnread ? AppColors.teal : muted,
+                            color: hasUnread ? AppColors.teal : mutedColor,
                             fontWeight: hasUnread
                                 ? FontWeight.bold
                                 : FontWeight.normal,
@@ -173,7 +173,7 @@ class ChatListCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
-                              color: muted,
+                              color: mutedColor,
                               fontWeight: hasUnread
                                   ? FontWeight.w600
                                   : FontWeight.normal,
@@ -242,7 +242,7 @@ class ContactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).textTheme.bodySmall?.color;
+    final mutedColor = Theme.of(context).textTheme.bodySmall?.color;
     final isSelected = selected == true;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -288,7 +288,7 @@ class ContactCard extends StatelessWidget {
                         subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: muted),
+                        style: TextStyle(fontSize: 13, color: mutedColor),
                       ),
                     ],
                   ],
