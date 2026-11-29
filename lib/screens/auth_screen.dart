@@ -232,8 +232,9 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               DropdownButtonFormField<String>(
                 value: _faculty,
-                decoration:
-                    InputDecoration(labelText: tr(context, 'faculty')),
+                decoration: InputDecoration(
+                    labelText:
+                        '${tr(context, 'faculty')} ${tr(context, 'optional')}'),
                 items: [
                   for (final f in faculties)
                     DropdownMenuItem(value: f, child: Text(f)),
@@ -246,12 +247,28 @@ class _AuthScreenState extends State<AuthScreen> {
               DropdownButtonFormField<String>(
                 value: _department,
                 decoration: InputDecoration(
-                    labelText: tr(context, 'department')),
+                    labelText:
+                        '${tr(context, 'department')} ${tr(context, 'optional')}'),
                 items: [
                   for (final d in _departments)
                     DropdownMenuItem(value: d, child: Text(d)),
                 ],
                 onChanged: (v) => setState(() => _department = v),
+              ),
+              // For everyone, not only students: faculty and
+              // department are optional — the account works
+              // without them. The skip button clears both.
+              TextButton(
+                onPressed: () => setState(() {
+                  _faculty = null;
+                  _department = null;
+                }),
+                child: Text(tr(context, 'skip')),
+              ),
+              Text(
+                tr(context, 'skipStudentInfo'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
             TextField(

@@ -1,7 +1,8 @@
-// Start a new chat — pick a student to message 1-to-1.
-// Department groups are listed below, but creating them is
-// Phase 4: tapping one shows the honest "coming in Phase 4" note
-// instead of pretending it works.
+// Start a new chat — pick anyone to message 1-to-1.
+// Groups are open to EVERYONE (Build 5): any user can create
+// a group with any name and any members. Department groups are
+// listed below as preset suggestions — tapping one opens the
+// group creator with that department name already filled in.
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -12,6 +13,7 @@ import '../models/models.dart';
 import '../services/chat_service.dart';
 import '../services/store.dart';
 import 'chat_screen.dart';
+import 'create_group_screen.dart';
 
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key});
@@ -75,9 +77,11 @@ class _NewChatScreenState extends State<NewChatScreen> {
     );
   }
 
-  void _groupSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr(context, 'groupComingSoon'))),
+  Future<void> _createGroup([String? initialTitle]) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CreateGroupScreen(initialTitle: initialTitle),
+      ),
     );
   }
 
@@ -130,8 +134,16 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 const Divider(),
                 Padding(
                   padding: const EdgeInsets.all(12),
+                  child: FilledButton.icon(
+                    onPressed: () => _createGroup(),
+                    icon: const Icon(Icons.group_add),
+                    label: Text(tr(context, 'createGroup')),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Text(
-                    tr(context, 'newGroup'),
+                    tr(context, 'suggestedGroups'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -139,10 +151,8 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.group)),
                     title: Text(f),
-                    subtitle: Text(ps
-                        ? 'د څانګې ګروپ'
-                        : 'Department group'),
-                    onTap: _groupSoon,
+                    subtitle: Text(tr(context, 'departmentGroup')),
+                    onTap: () => _createGroup(f),
                   ),
               ],
             ),

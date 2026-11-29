@@ -227,6 +227,96 @@ class ChatService {
     return out;
   }
 
+  // ---------------------------------------------------------- status
+  // Build 5 — WhatsApp-like Status, 24-hour expiry.
+  // Photos reuse the 'chat-media' bucket under
+  // <my-user-id>/status-<millis>.jpg (≤ 5 MB, same cap as a
+  // photo message). The statuses table is created by
+  // hidden_files/status-migration.sql; until it is run, the
+  // queries below throw and the UI shows the 'statusNotReady'
+  // note instead of crashing.
+
+  /// All unexpired statuses, newest first, with the poster's
+  /// profile attached for the name and avatar.
+  static Future<List<StatusItem>> fetchStatuses() async {
+    _requireConfigured();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final rows = await _client
+        .from('statuses')
+        .select()
+        .gt('expires_at', now)
+        .order('created_at', ascending: false);
+    final items = (rows as List)
+        .map((e) => StatusItem.fromMap(e as Map<String, dynamic>))
+        .toList();
+    final out = <StatusItem>[];
+    final cache = <String, Profile?>{};
+    for (final item in items) {
+      cache.putIfAbsent(item.userId, () => null);
+      Profile? profile = cache[item.userId];
+      if (profile == null) {
+        profile = await fetchProfile(item.userId);
+        cache[item.userId] = profile;
+      }
+      out.add(item.copyWith(profile: profile));
+    }
+    return out;
+  }
+
+  /// Post a text status (expires 24h after posting — the
+  /// database default sets expires_at).
+  static Future<StatusItem> postTextStatus(String body) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+    final inserted = await _client.from('statuses').insert({
+      'user_id': uid,
+      'kind': 'text',
+      'body': body.trim(),
+    }).select();
+    return StatusItem.fromMap(
+        (inserted as List).first as Map<String, dynamic>);
+  }
+
+  /// Post a photo status. The file is compressed by the caller
+  /// (image_picker maxWidth/maxHeight + quality) and must be
+  /// ≤ 5 MB, like a photo message.
+  static Future<StatusItem> postImageStatus(
+    File file, {
+    String? caption,
+  }) async {
+    _requireConfigured();
+    final size = await file.length();
+    if (size > maxPhotoBytes) throw MediaTooLargeError('image');
+    final uid = _client.auth.currentUser!.id;
+    final path =
+        '$uid/status-${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final bytes = await file.readAsBytes();
+    await _client.storage.from('chat-media').uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(
+            contentType: 'image/jpeg',
+            upsert: false,
+          ),
+        );
+    final url = _client.storage.from('chat-media').getPublicUrl(path);
+    final inserted = await _client.from('statuses').insert({
+      'user_id': uid,
+      'kind': 'image',
+      'body': caption?.trim().isEmpty == true ? null : caption?.trim(),
+      'media_url': url,
+    }).select();
+    return StatusItem.fromMap(
+        (inserted as List).first as Map<String, dynamic>);
+  }
+
+  /// Delete one of my own statuses (admins may delete any —
+  /// the RLS policy enforces both).
+  static Future<void> deleteStatus(String statusId) async {
+    _requireConfigured();
+    await _client.from('statuses').delete().eq('id', statusId);
+  }
+
   // ---------------------------------------------------------- messages
 
   /// Latest messages of a chat, oldest first for the list view.

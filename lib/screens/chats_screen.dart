@@ -1,7 +1,9 @@
 // Chats list — the home screen after login.
-// Loads the user's chats from Supabase, newest activity first.
-// Pull down to refresh. Tapping a chat opens it; the + button
-// starts a new private chat (groups arrive in Phase 4).
+// WhatsApp-like tabs (Build 5): «چیټونه» and «وضعیت»
+// (Status, 24h). The creator's photo is the avatar in the
+// app bar — tapping it opens Settings. Pull down to refresh.
+// Tapping a chat opens it; the + button starts a new private
+// chat or creates a group (open to everyone, Build 5).
 
 import 'package:flutter/material.dart';
 
@@ -11,6 +13,7 @@ import '../services/chat_service.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
 import 'profile_screen.dart';
+import 'status_screen.dart';
 
 class ChatsScreen extends StatefulWidget {
   const ChatsScreen({super.key});
@@ -97,90 +100,132 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'appTitle')),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person),
-            tooltip: tr(context, 'profile'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ProfileScreen()),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _search,
-              decoration: InputDecoration(
-                hintText: tr(context, 'searchHint'),
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          // The creator's photo — visible on the main screen
+          // (Build 5). Tapping it opens Settings.
+          leading: Padding(
+            padding: const EdgeInsets.all(8),
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF9A825),
+                  shape: BoxShape.circle,
+                ),
+                child: const CircleAvatar(
+                  backgroundImage:
+                      AssetImage('assets/images/creator-photo.jpg'),
                 ),
               ),
             ),
           ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(child: Text(_error!))
-                    : _filtered.isEmpty
-                        ? Center(child: Text(tr(context, 'noChats')))
-                        : RefreshIndicator(
-                            onRefresh: _load,
-                            child: ListView.builder(
-                              itemCount: _filtered.length,
-                              itemBuilder: (context, i) {
-                                final chat = _filtered[i];
-                                final last = chat.lastMessage;
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundImage:
-                                        chat.otherProfile?.avatarUrl != null
-                                            ? NetworkImage(chat.otherProfile!
-                                                .avatarUrl!)
-                                            : null,
-                                    child: chat.otherProfile?.avatarUrl == null
-                                        ? Text(chat.isGroup
-                                            ? '◉'
-                                            : (chat.otherProfile?.initial ??
-                                                '؟'))
-                                        : null,
-                                  ),
-                                  title: Text(_titleOf(chat)),
-                                  subtitle: last == null
-                                      ? null
-                                      : Text(
-                                          last.preview(context
-                                              .watchAppStateIsPashto()),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                  trailing: Text(_timeOf(chat)),
-                                  onTap: () => _open(chat),
-                                );
-                              },
-                            ),
-                          ),
+          title: Text(tr(context, 'appTitle')),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.settings),
+              tooltip: tr(context, 'settings'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              ),
+            ),
+          ],
+          bottom: TabBar(
+            tabs: [
+              Tab(text: tr(context, 'chats')),
+              Tab(text: tr(context, 'status')),
+            ],
           ),
-        ],
+        ),
+        body: TabBarView(
+          children: [
+            _chatsTab(context),
+            const StatusScreen(),
+          ],
+        ),
+        floatingActionButton: FloatingActionButton(
+          tooltip: tr(context, 'newChat'),
+          onPressed: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const NewChatScreen()),
+            );
+            _load();
+          },
+          child: const Icon(Icons.chat),
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: tr(context, 'newChat'),
-        onPressed: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const NewChatScreen()),
-          );
-          _load();
-        },
-        child: const Icon(Icons.chat),
-      ),
+    );
+  }
+
+  Widget _chatsTab(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            controller: _search,
+            decoration: InputDecoration(
+              hintText: tr(context, 'searchHint'),
+              prefixIcon: const Icon(Icons.search),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+                  ? Center(child: Text(_error!))
+                  : _filtered.isEmpty
+                      ? Center(child: Text(tr(context, 'noChats')))
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: ListView.builder(
+                            itemCount: _filtered.length,
+                            itemBuilder: (context, i) {
+                              final chat = _filtered[i];
+                              final last = chat.lastMessage;
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundImage: chat.isGroup
+                                      ? null
+                                      : chat.otherProfile?.avatarUrl !=
+                                              null
+                                          ? NetworkImage(chat.otherProfile!
+                                              .avatarUrl!)
+                                          : null,
+                                  child: chat.isGroup
+                                      ? const Icon(Icons.group)
+                                      : chat.otherProfile?.avatarUrl ==
+                                              null
+                                          ? Text(chat.otherProfile?.initial ??
+                                              '؟')
+                                          : null,
+                                ),
+                                title: Text(_titleOf(chat)),
+                                subtitle: last == null
+                                    ? null
+                                    : Text(
+                                        last.preview(context
+                                            .watchAppStateIsPashto()),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                trailing: Text(_timeOf(chat)),
+                                onTap: () => _open(chat),
+                              );
+                            },
+                          ),
+                        ),
+        ),
+      ],
     );
   }
 }

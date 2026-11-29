@@ -46,6 +46,66 @@ class Profile {
       displayName.isEmpty ? '؟' : String.fromCharCode(displayName.runes.first);
 }
 
+/// One status post (public.statuses, Build 5).
+/// kind: 'text' (body holds the text) or 'image' (media_url holds
+/// the chat-media photo URL, body is an optional caption).
+/// A status is shown only while expires_at is in the future
+/// (24 hours after posting); the table keeps the expired rows,
+/// the app filters them out.
+class StatusItem {
+  const StatusItem({
+    required this.id,
+    required this.userId,
+    required this.kind,
+    this.body,
+    this.mediaUrl,
+    this.createdAt,
+    this.expiresAt,
+    this.profile,
+  });
+
+  factory StatusItem.fromMap(Map<String, dynamic> m) => StatusItem(
+        id: (m['id'] as String?) ?? '',
+        userId: (m['user_id'] as String?) ?? '',
+        kind: (m['kind'] as String?) ?? 'text',
+        body: m['body'] as String?,
+        mediaUrl: m['media_url'] as String?,
+        createdAt: m['created_at'] as String?,
+        expiresAt: m['expires_at'] as String?,
+      );
+
+  final String id;
+  final String userId;
+  final String kind; // text | image
+  final String? body;
+  final String? mediaUrl;
+  final String? createdAt;
+  final String? expiresAt;
+
+  /// Joined by ChatService when status lists are shown.
+  final Profile? profile;
+
+  bool get isImage => kind == 'image';
+
+  StatusItem copyWith({Profile? profile}) => StatusItem(
+        id: id,
+        userId: userId,
+        kind: kind,
+        body: body,
+        mediaUrl: mediaUrl,
+        createdAt: createdAt,
+        expiresAt: expiresAt,
+        profile: profile ?? this.profile,
+      );
+
+  /// True while the 24-hour window has not passed.
+  bool get isLive {
+    final exp = DateTime.tryParse(expiresAt ?? '');
+    if (exp == null) return true;
+    return exp.isAfter(DateTime.now().toUtc());
+  }
+}
+
 /// A conversation (public.chats).
 class ChatItem {
   const ChatItem({

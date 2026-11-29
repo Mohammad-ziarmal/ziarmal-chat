@@ -1,8 +1,10 @@
-// Profile screen — my own profile, the creator card, settings
-// (language, theme) and log out.
-// Creator: Mohammad Ziarmal — photo, phone, email. His photo is
-// bundled at assets/images/creator-photo.jpg (the same photo used
-// in the library app's creator page; face untouched).
+// Settings screen (تنظیمات) — my own profile, the creator
+// card (Mohammad Ziarmal's photo, phone, email), language,
+// theme, about and log out. Reached from the main screen by
+// tapping the creator photo in the app bar or the settings icon.
+// Creator photo is bundled at assets/images/creator-photo.jpg
+// (the same photo used in the library app's creator page; face
+// untouched).
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -34,7 +36,7 @@ class ProfileScreen extends StatelessWidget {
     final state = context.watch<AppState>();
     final profile = state.profile;
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'profile'))),
+      appBar: AppBar(title: Text(tr(context, 'settings'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -112,10 +114,6 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           const Divider(height: 32),
-          Text(
-            tr(context, 'settings'),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
           ListTile(
             title: Text(tr(context, 'language')),
             trailing: SegmentedButton<bool>(

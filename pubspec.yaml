@@ -1,11 +1,11 @@
 name: ziarmal_chat
 description: "Ziarmal Chat — WhatsApp-like chat app for everyone, starting with Helmand University students"
 publish_to: "none"
-# Phase 4 (0.1.0+3): on-device video compression (Build 4) so big
-# videos send instead of being refused. Groups (Phase 4), likes
-# (Phase 5) and calls (Phase 6) are still to come. See
-# hidden_files/PLAN.md in the goal workspace.
-version: 0.1.0+3
+# Phase 5 (0.1.0+4): open groups for everyone, Status (24h),
+# creator photo on the main screen, optional faculty/department
+# on registration. Likes (Phase 5) and calls (Phase 6) are
+# still to come. See hidden_files/PLAN.md in the goal workspace.
+version: 0.1.0+4
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

@@ -1,4 +1,4 @@
-// Ziarmal Chat — WhatsApp-like chat app for Helmand University students.
+// Ziarmal Chat — WhatsApp-like chat app for everyone.
 // Owner / creator / admin: Mohammad Ziarmal, Helmand University,
 // Faculty of Education, Biology.
 //
