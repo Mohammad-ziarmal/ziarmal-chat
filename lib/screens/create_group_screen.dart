@@ -14,6 +14,7 @@ import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/chat_service.dart';
 import '../services/store.dart';
+import '../widgets/chat_cards.dart';
 import 'chat_screen.dart';
 
 class CreateGroupScreen extends StatefulWidget {
@@ -130,27 +131,19 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   child: ListView(
                     children: [
                       for (final p in _profiles)
-                        CheckboxListTile(
-                          value: _selected.contains(p.id),
-                          onChanged: (v) => setState(() {
-                            if (v == true) {
-                              _selected.add(p.id);
-                            } else {
+                        ContactCard(
+                          title: p.displayName,
+                          subtitle: p.department,
+                          avatarUrl: p.avatarUrl,
+                          fallback: p.initial,
+                          selected: _selected.contains(p.id),
+                          onTap: () => setState(() {
+                            if (_selected.contains(p.id)) {
                               _selected.remove(p.id);
+                            } else {
+                              _selected.add(p.id);
                             }
                           }),
-                          secondary: CircleAvatar(
-                            backgroundImage: p.avatarUrl != null
-                                ? NetworkImage(p.avatarUrl!)
-                                : null,
-                            child: p.avatarUrl == null
-                                ? Text(p.initial)
-                                : null,
-                          ),
-                          title: Text(p.displayName),
-                          subtitle: p.department == null
-                              ? null
-                              : Text(p.department!),
                         ),
                     ],
                   ),

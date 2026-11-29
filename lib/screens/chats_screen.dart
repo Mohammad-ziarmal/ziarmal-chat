@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/chat_service.dart';
+import '../widgets/chat_cards.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
 import 'profile_screen.dart';
@@ -192,33 +193,17 @@ class _ChatsScreenState extends State<ChatsScreen> {
                             itemBuilder: (context, i) {
                               final chat = _filtered[i];
                               final last = chat.lastMessage;
-                              return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundImage: chat.isGroup
-                                      ? null
-                                      : chat.otherProfile?.avatarUrl !=
-                                              null
-                                          ? NetworkImage(chat.otherProfile!
-                                              .avatarUrl!)
-                                          : null,
-                                  child: chat.isGroup
-                                      ? const Icon(Icons.group)
-                                      : chat.otherProfile?.avatarUrl ==
-                                              null
-                                          ? Text(chat.otherProfile?.initial ??
-                                              '؟')
-                                          : null,
-                                ),
-                                title: Text(_titleOf(chat)),
-                                subtitle: last == null
+                              return ChatListCard(
+                                title: _titleOf(chat),
+                                preview: last?.preview(context
+                                    .watchAppStateIsPashto()),
+                                time: _timeOf(chat),
+                                unreadCount: chat.unreadCount,
+                                isGroup: chat.isGroup,
+                                avatarUrl: chat.isGroup
                                     ? null
-                                    : Text(
-                                        last.preview(context
-                                            .watchAppStateIsPashto()),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                trailing: Text(_timeOf(chat)),
+                                    : chat.otherProfile?.avatarUrl,
+                                fallback: chat.otherProfile?.initial,
                                 onTap: () => _open(chat),
                               );
                             },

@@ -12,6 +12,7 @@ import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/chat_service.dart';
 import '../services/store.dart';
+import '../widgets/chat_cards.dart';
 import 'chat_screen.dart';
 import 'create_group_screen.dart';
 
@@ -116,19 +117,11 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   ),
                 ),
                 for (final p in _filtered)
-                  ListTile(
-                    leading: CircleAvatar(
-                      backgroundImage: p.avatarUrl != null
-                          ? NetworkImage(p.avatarUrl!)
-                          : null,
-                      child: p.avatarUrl == null
-                          ? Text(p.initial)
-                          : null,
-                    ),
-                    title: Text(p.displayName),
-                    subtitle: p.department == null
-                        ? null
-                        : Text(p.department!),
+                  ContactCard(
+                    title: p.displayName,
+                    subtitle: p.department,
+                    avatarUrl: p.avatarUrl,
+                    fallback: p.initial,
                     onTap: () => _startChat(p),
                   ),
                 const Divider(),
@@ -148,10 +141,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   ),
                 ),
                 for (final f in faculties)
-                  ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.group)),
-                    title: Text(f),
-                    subtitle: Text(tr(context, 'departmentGroup')),
+                  ContactCard(
+                    title: f,
+                    subtitle: tr(context, 'departmentGroup'),
+                    icon: Icons.group,
                     onTap: () => _createGroup(f),
                   ),
               ],

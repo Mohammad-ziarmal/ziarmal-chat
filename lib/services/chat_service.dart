@@ -127,10 +127,48 @@ class ChatService {
           other = await fetchProfile(otherId);
         }
       }
+      // Unread count (Build 5 badge): messages from others
+      // newer than my last read message. If I never opened the
+      // chat, every message from others counts.
+      int unread = 0;
+      try {
+        final memberRow = await _client
+            .from('chat_members')
+            .select('last_read_message_id')
+            .eq('chat_id', chat.id)
+            .eq('user_id', uid)
+            .maybeSingle();
+        final lastReadId =
+            (memberRow as Map<String, dynamic>?)?['last_read_message_id']
+                as String?;
+        String? readAt;
+        if (lastReadId != null) {
+          final readRow = await _client
+              .from('messages')
+              .select('created_at')
+              .eq('id', lastReadId)
+              .maybeSingle();
+          readAt = (readRow as Map<String, dynamic>?)?['created_at']
+              as String?;
+        }
+        var query = _client
+            .from('messages')
+            .select('id')
+            .eq('chat_id', chat.id)
+            .neq('sender_id', uid);
+        if (readAt != null) {
+          query = query.gt('created_at', readAt);
+        }
+        final unreadRows = await query;
+        unread = (unreadRows as List).length;
+      } catch (_) {
+        unread = 0;
+      }
       out.add(chat.copyWith(
         lastMessage: last,
         lastMessageAt: last?.createdAt,
         otherProfile: other,
+        unreadCount: unread,
       ));
     }
     // Newest activity first (a chat with no messages sorts by its

@@ -117,6 +117,7 @@ class ChatItem {
     this.lastMessage,
     this.lastMessageAt,
     this.otherProfile,
+    this.unreadCount = 0,
   });
 
   factory ChatItem.fromMap(Map<String, dynamic> m) => ChatItem(
@@ -137,6 +138,10 @@ class ChatItem {
   final ChatMessage? lastMessage;
   final String? lastMessageAt;
 
+  /// Messages from others newer than my last read message
+  /// (Build 5 — the unread-count badge on the chat card).
+  final int unreadCount;
+
   /// For private chats: the other member's profile (for the title
   /// and avatar). For groups this stays null and [title] is used.
   final Profile? otherProfile;
@@ -147,6 +152,7 @@ class ChatItem {
     ChatMessage? lastMessage,
     String? lastMessageAt,
     Profile? otherProfile,
+    int? unreadCount,
   }) =>
       ChatItem(
         id: id,
@@ -157,6 +163,7 @@ class ChatItem {
         lastMessage: lastMessage ?? this.lastMessage,
         lastMessageAt: lastMessageAt ?? this.lastMessageAt,
         otherProfile: otherProfile ?? this.otherProfile,
+        unreadCount: unreadCount ?? this.unreadCount,
       );
 }
 

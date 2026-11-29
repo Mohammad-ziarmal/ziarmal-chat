@@ -14,6 +14,8 @@ import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/chat_service.dart';
 import '../services/store.dart';
+import '../theme.dart';
+import '../widgets/chat_cards.dart';
 
 class StatusScreen extends StatefulWidget {
   const StatusScreen({super.key});
@@ -205,18 +207,6 @@ class _StatusScreenState extends State<StatusScreen> {
     _load();
   }
 
-  Widget _avatar(Profile? profile, {double radius = 24}) {
-    return CircleAvatar(
-      radius: radius,
-      backgroundImage: profile?.avatarUrl != null
-          ? NetworkImage(profile!.avatarUrl!)
-          : null,
-      child: profile?.avatarUrl == null
-          ? Text(profile?.initial ?? '؟')
-          : null,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -235,42 +225,86 @@ class _StatusScreenState extends State<StatusScreen> {
     }
     final mine = _mine;
     final groups = _grouped;
+    final myProfile = context.watch<AppState>().profile;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         children: [
-          ListTile(
-            leading: Stack(
-              children: [
-                _avatar(context.watch<AppState>().profile),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.teal,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.add,
-                        size: 16, color: Colors.white),
-                  ),
-                ),
-              ],
+          Card(
+            margin:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            elevation: 2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
             ),
-            title: Text(tr(context, 'myStatus')),
-            subtitle: mine.isEmpty
-                ? Text(tr(context, 'addStatus'))
-                : Text('${mine.length} • ${_timeOf(mine.first)}'),
-            onTap: _showAddSheet,
-            trailing: mine.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: tr(context, 'deleteStatus'),
-                    onPressed: () => _deleteMine(mine.first),
-                  ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: _showAddSheet,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Stack(
+                      children: [
+                        RingAvatar(
+                          imageUrl: myProfile?.avatarUrl,
+                          fallback: myProfile?.initial,
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: AppColors.teal,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.add,
+                                size: 16, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr(context, 'myStatus'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            mine.isEmpty
+                                ? tr(context, 'addStatus')
+                                : '${mine.length} • ${_timeOf(mine.first)}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.color,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (mine.isNotEmpty)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: tr(context, 'deleteStatus'),
+                        onPressed: () => _deleteMine(mine.first),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          const Divider(),
+          const SizedBox(height: 6),
           if (groups.isEmpty)
             Padding(
               padding: const EdgeInsets.all(24),
@@ -280,12 +314,11 @@ class _StatusScreenState extends State<StatusScreen> {
               ),
             ),
           for (final group in groups)
-            ListTile(
-              leading: _avatar(group.first.profile),
-              title: Text(
-                  group.first.profile?.displayName ?? ''),
-              subtitle: Text(
-                  '${group.length} • ${_timeOf(group.first)}'),
+            ContactCard(
+              title: group.first.profile?.displayName ?? '',
+              subtitle: '${group.length} • ${_timeOf(group.first)}',
+              avatarUrl: group.first.profile?.avatarUrl,
+              fallback: group.first.profile?.initial,
               onTap: () => _openViewer(group),
             ),
         ],
