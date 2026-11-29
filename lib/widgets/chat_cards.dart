@@ -70,7 +70,10 @@ class ChatListCard extends StatelessWidget {
     this.isGroup = false,
     this.avatarUrl,
     this.fallback,
+    this.muted = false,
+    this.pinned = false,
     required this.onTap,
+    this.onLongPress,
   });
 
   final String title;
@@ -80,7 +83,14 @@ class ChatListCard extends StatelessWidget {
   final bool isGroup;
   final String? avatarUrl;
   final String? fallback;
+
+  /// Muted chats show a small muted icon next to the time.
+  final bool muted;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  /// Pinned chats show a small pin icon next to the time.
+  final bool pinned;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +105,7 @@ class ChatListCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -128,6 +139,18 @@ class ChatListCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        if (pinned)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(Icons.push_pin,
+                                size: 14, color: AppColors.teal),
+                          ),
+                        if (muted)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(Icons.volume_off,
+                                size: 14, color: Colors.grey),
+                          ),
                         Text(
                           time,
                           style: TextStyle(

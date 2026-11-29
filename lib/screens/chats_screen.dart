@@ -6,10 +6,12 @@
 // chat or creates a group (open to everyone, Build 5).
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/chat_service.dart';
+import '../services/store.dart';
 import '../widgets/chat_cards.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
@@ -45,6 +47,16 @@ class _ChatsScreenState extends State<ChatsScreen> {
     try {
       final chats = await ChatService.fetchMyChats();
       if (!mounted) return;
+      // Pinned chats sort to the top (Build 5, my choice);
+      // inside each group, newest activity first.
+      final state = context.read<AppState>();
+      chats.sort((a, b) {
+        final pa = state.isPinned(a.id) ? 0 : 1;
+        final pb = state.isPinned(b.id) ? 0 : 1;
+        if (pa != pb) return pa.compareTo(pb);
+        return (b.lastMessageAt ?? b.createdAt ?? '')
+            .compareTo(a.lastMessageAt ?? a.createdAt ?? '');
+      });
       setState(() {
         _chats = chats;
         _loading = false;
@@ -91,6 +103,90 @@ class _ChatsScreenState extends State<ChatsScreen> {
     );
     // A message may have arrived while the chat was open.
     _load();
+  }
+
+  // Build 5 review pass: long-press a chat for mute/unmute and
+  // delete (leave) the chat. Muting is stored on this phone
+  // only; deleting removes my membership — the chat stays for
+  // the other members.
+  void _showChatActions(ChatItem chat) {
+    final state = context.read<AppState>();
+    final muted = state.isMuted(chat.id);
+    final pinned = state.isPinned(chat.id);
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
+              title: Text(tr(
+                  ctx, pinned ? 'unpinChat' : 'pinChat')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                state.togglePin(chat.id);
+                _load();
+              },
+            ),
+            ListTile(
+              leading: Icon(muted ? Icons.volume_up : Icons.volume_off),
+              title: Text(tr(
+                  ctx, muted ? 'unmuteChat' : 'muteChat')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                state.toggleMute(chat.id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: Text(
+                tr(ctx, 'deleteChat'),
+                style: const TextStyle(color: Colors.red),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _confirmDeleteChat(chat);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteChat(ChatItem chat) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(ctx, 'deleteChat')),
+        content: Text(tr(ctx, 'deleteChatConfirm')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr(ctx, 'cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tr(ctx, 'deleteChat')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ChatService.leaveChat(chat.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr(context, 'chatDeleted'))),
+      );
+      _load();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr(context, 'sendFailed'))),
+      );
+    }
   }
 
   @override
@@ -193,6 +289,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                             itemBuilder: (context, i) {
                               final chat = _filtered[i];
                               final last = chat.lastMessage;
+                              final state = context.watch<AppState>();
                               return ChatListCard(
                                 title: _titleOf(chat),
                                 preview: last?.preview(context
@@ -204,7 +301,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
                                     ? null
                                     : chat.otherProfile?.avatarUrl,
                                 fallback: chat.otherProfile?.initial,
+                                muted: state.isMuted(chat.id),
+                                pinned: state.isPinned(chat.id),
                                 onTap: () => _open(chat),
+                                onLongPress: () =>
+                                    _showChatActions(chat),
                               );
                             },
                           ),

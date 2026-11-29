@@ -21,6 +21,10 @@ class AppState extends ChangeNotifier {
       _ => ThemeMode.system,
     };
     _profile = null;
+    _mutedChatIds =
+        _prefs.getStringList('mutedChats')?.toSet() ?? <String>{};
+    _pinnedChatIds =
+        _prefs.getStringList('pinnedChats')?.toSet() ?? <String>{};
     // If a session already exists, load the profile in the
     // background; the chat list opens meanwhile.
     if (isLoggedIn) {
@@ -44,6 +48,40 @@ class AppState extends ChangeNotifier {
 
   Profile? _profile;
   Profile? get profile => _profile;
+
+  /// Muted chats (Build 5 review pass). Stored only on this
+  /// phone (SharedPreferences) — muting silences the chat here
+  /// (muted icon on the card); there are no push notifications
+  /// yet, so nothing else changes.
+  Set<String> _mutedChatIds = {};
+  Set<String> get mutedChatIds => _mutedChatIds;
+  bool isMuted(String chatId) => _mutedChatIds.contains(chatId);
+
+  Future<void> toggleMute(String chatId) async {
+    if (_mutedChatIds.contains(chatId)) {
+      _mutedChatIds.remove(chatId);
+    } else {
+      _mutedChatIds.add(chatId);
+    }
+    await _prefs.setStringList('mutedChats', _mutedChatIds.toList());
+    notifyListeners();
+  }
+
+  /// Pinned chats (Build 5, my choice). Stored only on this
+  /// phone; pinned chats sort to the top of the chat list with
+  /// a pin icon.
+  Set<String> _pinnedChatIds = {};
+  bool isPinned(String chatId) => _pinnedChatIds.contains(chatId);
+
+  Future<void> togglePin(String chatId) async {
+    if (_pinnedChatIds.contains(chatId)) {
+      _pinnedChatIds.remove(chatId);
+    } else {
+      _pinnedChatIds.add(chatId);
+    }
+    await _prefs.setStringList('pinnedChats', _pinnedChatIds.toList());
+    notifyListeners();
+  }
 
   /// Supabase Auth session. Null when the backend is not
   /// configured (no dart-define keys) or the user logged out.

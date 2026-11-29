@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,6 +23,7 @@ import '../services/chat_service.dart';
 import '../services/media_service.dart';
 import '../services/store.dart';
 import '../theme.dart';
+import 'forward_picker_screen.dart';
 import 'media_viewer_screen.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -49,6 +51,16 @@ class _ChatScreenState extends State<ChatScreen> {
   Timer? _recordTimer;
   bool _sendingMedia = false;
 
+  // Build 5 — reply, in-chat search, typing indicator.
+  ChatMessage? _replyTo;
+  bool _searching = false;
+  String _searchQuery = '';
+  final _searchController = TextEditingController();
+  RealtimeChannel? _typingChannel;
+  String? _typingName;
+  Timer? _typingTimer;
+  DateTime? _lastTypingSent;
+
   String get _uid => context.read<AppState>().userId ?? '';
 
   String get _title {
@@ -60,6 +72,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _load();
+    _subscribeTyping();
   }
 
   Future<void> _load() async {
@@ -98,6 +111,55 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  // ---------------------------------------------------------- typing
+  // Build 5, my choice: "X is typing…" via a Realtime broadcast
+  // channel (no schema change). Everything is wrapped so a
+  // broadcast failure can never break the chat itself.
+  void _subscribeTyping() {
+    try {
+      final client = Supabase.instance.client;
+      _typingChannel = client.channel('typing-${widget.chat.id}');
+      _typingChannel!.onBroadcast(
+        event: 'typing',
+        callback: (payload) {
+          final sender = payload['user_id'] as String?;
+          if (sender == null || sender == _uid || !mounted) return;
+          final name = payload['name'] as String? ?? '';
+          setState(() => _typingName = name);
+          _typingTimer?.cancel();
+          _typingTimer = Timer(const Duration(seconds: 3), () {
+            if (mounted) setState(() => _typingName = null);
+          });
+        },
+      );
+      _typingChannel!.subscribe();
+    } catch (_) {
+      _typingChannel = null;
+    }
+  }
+
+  /// Tell the other side I am typing (throttled to one
+  /// broadcast per 2.5 s).
+  void _sendTyping() {
+    final now = DateTime.now();
+    if (_lastTypingSent != null &&
+        now.difference(_lastTypingSent!).inMilliseconds < 2500) {
+      return;
+    }
+    _lastTypingSent = now;
+    try {
+      final name = context.read<AppState>().profile?.displayName ?? '';
+      _typingChannel
+          ?.sendBroadcastMessage(
+            event: 'typing',
+            payload: {'user_id': _uid, 'name': name},
+          )
+          .catchError((_) {});
+    } catch (_) {
+      // Typing is a nicety — never let it break sending.
+    }
+  }
+
   void _jumpToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
@@ -110,8 +172,34 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _input.text.trim();
     if (text.isEmpty) return;
     _input.clear();
+    // Build 5, my choice — reply: the sent text carries a
+    // one-line quote («↩ name: original») that the bubble
+    // renderer shows as a quote card. No schema change needed,
+    // and older builds still read it as plain text.
+    String body = text;
+    final replyTo = _replyTo;
+    if (replyTo != null) {
+      final ps = context.read<AppState>().isPashto;
+      final senderName = replyTo.senderId == _uid
+          ? Strings.t('you', ps)
+          : (_members
+                  .where((m) => m.userId == replyTo.senderId)
+                  .firstOrNull
+                  ?.profile
+                  ?.displayName ??
+              '');
+      final quoted = replyTo.isText
+          ? (replyTo.body ?? '')
+          : replyTo.preview(ps);
+      final oneLine =
+          quoted.replaceAll('\n', ' ').trim();
+      final short =
+          oneLine.length > 80 ? '${oneLine.substring(0, 80)}…' : oneLine;
+      body = '↩ $senderName: $short\n$text';
+      setState(() => _replyTo = null);
+    }
     try {
-      final sent = await ChatService.sendText(widget.chat.id, text);
+      final sent = await ChatService.sendText(widget.chat.id, body);
       // The Realtime subscription will also deliver it; the
       // duplicate check in the callback keeps one copy.
       if (!mounted) return;
@@ -373,6 +461,189 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  // ---------------------------------------------------------- message actions
+  // Build 5 review pass: long-press a bubble for copy (text),
+  // forward (any message) and delete (my own messages only).
+  // Delete is the existing soft delete — the other side sees
+  // "this message was deleted".
+
+  void _showMessageActions(ChatMessage message) {
+    final mine = message.senderId == _uid;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.reply),
+              title: Text(tr(ctx, 'reply')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                setState(() => _replyTo = message);
+              },
+            ),
+            if (message.isText)
+              ListTile(
+                leading: const Icon(Icons.copy),
+                title: Text(tr(ctx, 'copyMessage')),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await Clipboard.setData(
+                      ClipboardData(text: message.body ?? ''));
+                  if (!mounted) return;
+                  _showSnack('messageCopied');
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.forward),
+              title: Text(tr(ctx, 'forwardMessage')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _forward(message);
+              },
+            ),
+            if (mine)
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: Text(
+                  tr(ctx, 'deleteMessage'),
+                  style: const TextStyle(color: Colors.red),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _delete(message);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _forward(ChatMessage message) async {
+    final target = await Navigator.of(context).push<ChatItem>(
+      MaterialPageRoute(builder: (_) => const ForwardPickerScreen()),
+    );
+    if (target == null || !mounted) return;
+    try {
+      await ChatService.forwardMessage(target.id, message);
+      if (!mounted) return;
+      _showSnack('messageForwarded');
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack('sendFailed');
+    }
+  }
+
+  Future<void> _delete(ChatMessage message) async {
+    try {
+      await ChatService.deleteMessage(message.id);
+      if (!mounted) return;
+      final updated = ChatMessage(
+        id: message.id,
+        chatId: message.chatId,
+        senderId: message.senderId,
+        kind: message.kind,
+        body: message.body,
+        mediaUrl: message.mediaUrl,
+        mediaSizeBytes: message.mediaSizeBytes,
+        durationSec: message.durationSec,
+        createdAt: message.createdAt,
+        editedAt: message.editedAt,
+        deletedAt: DateTime.now().toUtc().toIso8601String(),
+      );
+      setState(() {
+        final i = _messages.indexWhere((m) => m.id == message.id);
+        if (i >= 0) _messages[i] = updated;
+      });
+      _showSnack('messageDeleted');
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack('sendFailed');
+    }
+  }
+
+  // ---------------------------------------------------------- chat info
+  // Build 5 review pass: tapping the chat title shows who you
+  // are talking to — the other person's profile for a private
+  // chat, the member list for a group.
+
+  void _showChatInfo() {
+    if (widget.chat.isGroup) {
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr(ctx, 'groupInfo')),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final m in _members)
+                  ListTile(
+                    leading: CircleAvatar(
+                      backgroundImage: m.profile?.avatarUrl != null
+                          ? NetworkImage(m.profile!.avatarUrl!)
+                          : null,
+                      child: m.profile?.avatarUrl == null
+                          ? Text(m.profile?.initial ?? '؟')
+                          : null,
+                    ),
+                    title: Text(m.profile?.displayName ?? ''),
+                    subtitle: Text(tr(
+                        ctx, m.isAdmin ? 'admin' : 'member')),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(tr(ctx, 'cancel')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final p = widget.chat.otherProfile;
+    if (p == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(ctx, 'chatInfo')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 44,
+              backgroundImage: p.avatarUrl != null
+                  ? NetworkImage(p.avatarUrl!)
+                  : null,
+              child: p.avatarUrl == null
+                  ? Text(p.initial,
+                      style: const TextStyle(fontSize: 32))
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            Text(p.displayName,
+                style: Theme.of(ctx).textTheme.titleLarge),
+            if (p.phone != null) Text(p.phone!),
+            if (p.department != null)
+              Text('${p.faculty ?? ''} — ${p.department}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr(ctx, 'cancel')),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ---------------------------------------------------------- bubbles
 
   /// Has the other side read [message]? True when their
@@ -429,29 +700,33 @@ class _ChatScreenState extends State<ChatScreen> {
     final fg = mine
         ? Colors.white
         : Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black;
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (message.isDeleted)
-              Text(
-                tr(context, 'deletedMessage'),
-                style: TextStyle(color: fg, fontStyle: FontStyle.italic),
-              )
-            else
-              _mediaContent(message, fg),
-            const SizedBox(height: 2),
-            _timeRow(message, fg),
-          ],
+    return GestureDetector(
+      onLongPress:
+          message.isDeleted ? null : () => _showMessageActions(message),
+      child: Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.isDeleted)
+                Text(
+                  tr(context, 'deletedMessage'),
+                  style: TextStyle(color: fg, fontStyle: FontStyle.italic),
+                )
+              else
+                _mediaContent(message, fg),
+              const SizedBox(height: 2),
+              _timeRow(message, fg),
+            ],
+          ),
         ),
       ),
     );
@@ -468,8 +743,49 @@ class _ChatScreenState extends State<ChatScreen> {
       case 'pdf':
         return _pdfContent(message, fg);
       default:
-        return Text(message.body ?? '', style: TextStyle(color: fg));
+        return _textContent(message, fg);
     }
+  }
+
+  /// Text message — a reply («↩ name: original») renders its
+  /// first line as a small quote card above the reply text.
+  Widget _textContent(ChatMessage message, Color fg) {
+    final body = message.body ?? '';
+    if (!body.startsWith('↩ ')) {
+      return Text(body, style: TextStyle(color: fg));
+    }
+    final nl = body.indexOf('\n');
+    final quote = nl >= 0 ? body.substring(0, nl) : body;
+    final rest = nl >= 0 ? body.substring(nl + 1) : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: fg.withOpacity(0.12),
+            border: const Border(
+              left: BorderSide(color: AppColors.amber, width: 3),
+            ),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            quote,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: fg,
+              fontSize: 12,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(rest, style: TextStyle(color: fg)),
+      ],
+    );
   }
 
   Widget _imageContent(ChatMessage message, Color fg) {
@@ -633,27 +949,105 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _recordTimer?.cancel();
+    _typingTimer?.cancel();
     _recorder.dispose();
     _channel?.unsubscribe();
+    _typingChannel?.unsubscribe();
     _input.dispose();
     _scroll.dispose();
+    _searchController.dispose();
     super.dispose();
+  }
+
+  /// Messages to show: all of them, or only the ones matching
+  /// the in-chat search query (Build 5, my choice).
+  List<ChatMessage> get _visibleMessages {
+    if (!_searching || _searchQuery.trim().isEmpty) return _messages;
+    final q = _searchQuery.trim().toLowerCase();
+    return _messages
+        .where((m) => (m.body ?? '').toLowerCase().contains(q))
+        .toList();
+  }
+
+  /// Date chip label for a message day (Today / Yesterday /
+  /// d/m/yyyy). Used for the date separators (Build 5, my choice).
+  String _dateLabel(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(day).inDays;
+    if (diff == 0) return tr(context, 'today');
+    if (diff == 1) return tr(context, 'yesterday');
+    return '${dt.day}/${dt.month}/${dt.year}';
+  }
+
+  Widget _dateChip(String label) {
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 8),
+        padding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final visible = _visibleMessages;
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          children: [
-            Text(_title),
-            if (widget.chat.isGroup)
-              Text(
-                '${_members.length} ${tr(context, 'members')}',
-                style: const TextStyle(fontSize: 12),
+        title: _searching
+            ? TextField(
+                controller: _searchController,
+                autofocus: true,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: tr(context, 'searchMessages'),
+                  hintStyle: const TextStyle(color: Colors.white70),
+                  border: InputBorder.none,
+                ),
+                onChanged: (v) => setState(() => _searchQuery = v),
+              )
+            : GestureDetector(
+                onTap: _showChatInfo,
+                child: Column(
+                  children: [
+                    Text(_title),
+                    if (_typingName != null)
+                      Text(
+                        '$_typingName ${tr(context, 'typing')}',
+                        style: const TextStyle(
+                            fontSize: 12, color: Colors.white70),
+                      )
+                    else if (widget.chat.isGroup)
+                      Text(
+                        '${_members.length} ${tr(context, 'members')}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                  ],
+                ),
               ),
-          ],
-        ),
+        actions: [
+          IconButton(
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            tooltip: tr(context, 'searchMessages'),
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) {
+                _searchQuery = '';
+                _searchController.clear();
+              }
+            }),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -664,14 +1058,78 @@ class _ChatScreenState extends State<ChatScreen> {
                     ? Center(child: Text(_error!))
                     : _messages.isEmpty
                         ? Center(child: Text(tr(context, 'noMessages')))
-                        : ListView.builder(
-                            controller: _scroll,
-                            itemCount: _messages.length,
-                            itemBuilder: (context, i) =>
-                                _bubble(_messages[i]),
-                          ),
+                        : visible.isEmpty
+                            ? Center(
+                                child: Text(tr(context, 'noResults')))
+                            : ListView.builder(
+                                controller: _scroll,
+                                itemCount: visible.length,
+                                itemBuilder: (context, i) {
+                                  final message = visible[i];
+                                  final dt = DateTime.tryParse(
+                                          message.createdAt ?? '')
+                                      ?.toLocal();
+                                  var showDate = false;
+                                  if (dt != null) {
+                                    if (i == 0) {
+                                      showDate = true;
+                                    } else {
+                                      final prev = DateTime.tryParse(
+                                              visible[i - 1].createdAt ??
+                                                  '')
+                                          ?.toLocal();
+                                      showDate = prev == null ||
+                                          prev.year != dt.year ||
+                                          prev.month != dt.month ||
+                                          prev.day != dt.day;
+                                    }
+                                  }
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (showDate)
+                                        _dateChip(_dateLabel(dt!)),
+                                      _bubble(message),
+                                    ],
+                                  );
+                                },
+                              ),
           ),
           if (_sendingMedia) const LinearProgressIndicator(),
+          // Reply preview bar (Build 5, my choice): shows what
+          // the reply answers, with × to cancel the reply.
+          if (_replyTo != null)
+            Container(
+              color: Theme.of(context).cardColor,
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.reply,
+                      size: 18, color: AppColors.teal),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _replyTo!.isText
+                          ? (_replyTo!.body ?? '')
+                          : _replyTo!.preview(
+                              context.watchAppStateIsPashto()),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                        minWidth: 28, minHeight: 28),
+                    onPressed: () => setState(() => _replyTo = null),
+                  ),
+                ],
+              ),
+            ),
           if (_isRecording)
             Container(
               color: Colors.red.shade50,
@@ -717,6 +1175,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           borderRadius: BorderRadius.circular(24),
                         ),
                       ),
+                      onChanged: (_) => _sendTyping(),
                       onSubmitted: (_) => _send(),
                     ),
                   ),

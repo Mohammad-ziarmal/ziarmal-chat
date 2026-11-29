@@ -124,6 +124,14 @@ class _NewChatScreenState extends State<NewChatScreen> {
                     fallback: p.initial,
                     onTap: () => _startChat(p),
                   ),
+                if (_profiles.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      tr(context, 'noUsers'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 const Divider(),
                 Padding(
                   padding: const EdgeInsets.all(12),

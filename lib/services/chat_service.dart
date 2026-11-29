@@ -407,6 +407,41 @@ class ChatService {
             'id', messageId);
   }
 
+  /// Forward a message to another chat: a new row with the same
+  /// content (text or the same media URL — no re-upload).
+  /// Returns the inserted row.
+  static Future<ChatMessage> forwardMessage(
+    String targetChatId,
+    ChatMessage message,
+  ) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+    final inserted = await _client.from('messages').insert({
+      'chat_id': targetChatId,
+      'sender_id': uid,
+      'kind': message.kind,
+      'body': message.body,
+      'media_url': message.mediaUrl,
+      'media_size_bytes': message.mediaSizeBytes,
+      'duration_sec': message.durationSec,
+    }).select();
+    return ChatMessage.fromMap(
+        (inserted as List).first as Map<String, dynamic>);
+  }
+
+  /// Leave a chat: remove my own membership row (the chat and
+  /// its messages stay for the other members). RLS allows a
+  /// user to delete their own membership.
+  static Future<void> leaveChat(String chatId) async {
+    _requireConfigured();
+    final uid = _client.auth.currentUser!.id;
+    await _client
+        .from('chat_members')
+        .delete()
+        .eq('chat_id', chatId)
+        .eq('user_id', uid);
+  }
+
   /// Subscribe to new messages in one chat. Returns the channel;
   /// the caller must call `await channel.unsubscribe()` when the
   /// screen closes. [onMessage] receives each INSERTed row.
